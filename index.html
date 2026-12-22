@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DWG to DXF converter — free, on your own computer</title>
+  <meta name="description" content="Convert DWG drawings to DXF in your browser. Free and open source. Your files never leave your computer.">
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <img src="favicon.png" alt="" width="28" height="28">
+    <h1>DWG to DXF</h1>
+    <span class="tag">Free · runs on your computer</span>
+  </header>
+  <main>
+    <p id="partner" class="partner" hidden>Opened from <strong id="partner-name"></strong>. Converted drawings are sent back to it straight away.</p>
+    <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose DWG files to convert">
+      <div class="big">Drop DWG files here</div>
+      <div class="small">or click to choose. Reads DWG formats from R13 to the 2018 format, which newer AutoCAD versions still save in.</div>
+    </div>
+    <input id="picker" type="file" accept=".dwg" multiple hidden>
+    <ul id="results" class="results" aria-live="polite"></ul>
+    <section class="facts">
+      <p><strong>Your files stay with you.</strong> The conversion runs inside this browser. Nothing is uploaded and nothing is kept.</p>
+      <p><strong>What comes out.</strong> A DXF in the same version as the DWG. The page lists anything it could not write, so check those parts before you rely on the DXF. Saving back to DWG is not offered.</p>
+    </section>
+  </main>
+  <footer>
+    <span>Free software under the <a href="LICENSE">GNU GPL version 3</a>. Built on <a href="https://www.gnu.org/software/libredwg/" target="_blank" rel="noopener">GNU LibreDWG</a> (<a href="NOTICE.md">notices</a>). <a id="source" target="_blank" rel="noopener">Source code</a>.</span>
+    <span id="version"></span>
+    <span class="disclaimer">DWG is the file format of Autodesk AutoCAD. This tool is not made by or connected with Autodesk.</span>
+  </footer>
+</body>
+</html>

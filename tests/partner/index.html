@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Test partner app</title></head>
+<body>
+<p>Stands in for another app (V CAD) in the browser tests.</p>
+<script type="module">
+// Direction B: this page opens the converter and sends it a DWG.
+window.results = [];
+window.sendDwg = async (converterUrl, dwgUrl) => {
+  const dwg = await (await fetch(dwgUrl)).arrayBuffer();
+  const win = window.open(converterUrl + '?from=' + encodeURIComponent(location.origin) + '&app=Test%20app', '_blank');
+  window.addEventListener('message', (e) => {
+    if (e.source !== win) return;
+    if (e.data.type === 'dwg-to-dxf:ready') win.postMessage({ type: 'dwg-to-dxf:convert', id: 7, name: 'plan.dwg', dwg }, e.origin, [dwg]);
+    if (e.data.type === 'dwg-to-dxf:result' || e.data.type === 'dwg-to-dxf:error') {
+      window.results.push({ type: e.data.type, id: e.data.id, name: e.data.name, head: e.data.dxf ? new TextDecoder().decode(e.data.dxf.slice(0, 40)) : '', report: e.data.report, error: e.data.error });
+    }
+  });
+};
+// Direction A: this page is opened by the converter's "Open in V CAD" button.
+window.got = null;
+if (window.opener) {
+  window.addEventListener('message', (e) => {
+    if (e.source === window.opener && e.data.type === 'vcad-dxf') window.got = { name: e.data.name, bytes: e.data.data.byteLength };
+  });
+  window.opener.postMessage({ type: 'vcad-ready' }, '*');
+}
+</script>
+</body></html>
