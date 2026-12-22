@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LibreDwg, Dwg_File_Type } from '@mlightcad/libredwg-web';
-import { convertDwg, countDxfEntities, dxfNameOf } from '../src/convert.js';
+import { convertDwg, countDxfEntities, dxfNameOf, fixForAutoCAD } from '../src/convert.js';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const fixtures = path.join(here, 'fixtures');
@@ -73,4 +73,52 @@ test('DXF counting skips block markers and nests nothing twice', () => {
   assert.equal(dxfNameOf('VERTEX_PFACE_FACE'), 'VERTEX');
   assert.equal(dxfNameOf('POLYLINE_3D'), 'POLYLINE');
   assert.equal(dxfNameOf('LINE'), 'LINE');
+});
+
+// AutoCAD refused the converted DXF: "error in AcDbRotatedDimension ... Unexpected DXF group code: 52"
+// (Amar, 22 Dec 2026). Every rotated dimension must have 50 right before its AcDbRotatedDimension
+// marker, and 52 only when it is not 0, after 50.
+function rotatedDimBlocks(text) {
+  const L = text.split(/\r?\n/);
+  const blocks = [];
+  for (let i = 0; i + 1 < L.length; i += 2) {
+    if (L[i].trim() === '100' && L[i + 1] === 'AcDbAlignedDimension') {
+      const codes = [];
+      let j = i + 2;
+      while (j + 1 < L.length && L[j].trim() !== '100' && L[j].trim() !== '0') { codes.push([L[j].trim(), L[j + 1]]); j += 2; }
+      if (L[j + 1] === 'AcDbRotatedDimension') blocks.push(codes);
+    }
+  }
+  return blocks;
+}
+
+test('rotated dimensions are written in the order AutoCAD reads (50 before 52, no 52 = 0)', () => {
+  for (const [file] of VERSIONS) {
+    const r = convertDwg(lib, ab(fs.readFileSync(path.join(fixtures, file))), Dwg_File_Type);
+    const blocks = rotatedDimBlocks(new TextDecoder('latin1').decode(r.dxf));
+    assert.equal(blocks.length, 4, `${file}: four rotated dimensions`);
+    for (const b of blocks) {
+      const codes = b.map((p) => p[0]);
+      assert.deepEqual(codes.slice(0, 6), ['13', '23', '33', '14', '24', '34'], file);
+      const i50 = codes.indexOf('50'), i52 = codes.indexOf('52');
+      assert.ok(i50 === 6, `${file}: 50 right after the points: ${codes}`);
+      if (i52 >= 0) { assert.ok(i52 > i50); assert.notEqual(Number(b[i52][1]), 0); }
+    }
+  }
+});
+
+test('the AutoCAD fix keeps every other byte, including non-English text', () => {
+  const dxf = Buffer.from(['  0', 'DIMENSION', '100', 'AcDbAlignedDimension', ' 13', '1.0', ' 14', '2.0', ' 52', '0.0',
+    '100', 'AcDbRotatedDimension', '  0', 'TEXT', '  1', 'caf\xe9 \x80', '  0', 'EOF', ''].join('\r\n'), 'latin1');
+  const { dxf: out, fixed } = fixForAutoCAD(new Uint8Array(dxf));
+  assert.equal(fixed, 1);
+  const want = Buffer.from(['  0', 'DIMENSION', '100', 'AcDbAlignedDimension', ' 13', '1.0', ' 14', '2.0', ' 50', '0.0',
+    '100', 'AcDbRotatedDimension', '  0', 'TEXT', '  1', 'caf\xe9 \x80', '  0', 'EOF', ''].join('\r\n'), 'latin1');
+  assert.deepEqual(Buffer.from(out), want);
+  const keep = Buffer.from(['  0', 'DIMENSION', '100', 'AcDbAlignedDimension', ' 13', '1.0', ' 14', '2.0', ' 50', '30.0', ' 52', '15.0',
+    '100', 'AcDbRotatedDimension', '  0', 'EOF', ''].join('\r\n'), 'latin1');
+  assert.equal(fixForAutoCAD(new Uint8Array(keep)).fixed, 0, 'a correct dimension is left alone');
+  const swap = Buffer.from(['  0', 'DIMENSION', '100', 'AcDbAlignedDimension', ' 13', '1.0', ' 14', '2.0', ' 52', '15.0', ' 50', '30.0',
+    '100', 'AcDbRotatedDimension', '  0', 'EOF', ''].join('\r\n'), 'latin1');
+  assert.deepEqual(Buffer.from(fixForAutoCAD(new Uint8Array(swap)).dxf), keep, '52 before 50 is put in order');
 });
